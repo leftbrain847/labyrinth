@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
 import { flame, setFlameState, updateFlames, disposeFlame } from '../vendor/3d_engine/flame.js';
+import { createPace } from './pace.js';
 import { BUDGETS } from '../vendor/3d_engine/budget.js';
 const L = CFG.look, P = CFG.perf, rad = Math.PI / 180;
 
@@ -34,11 +35,13 @@ export function createView(canvas) {
   const sparks = new THREE.Points(sg, new THREE.PointsMaterial({ map: tex.glow, color: 0xffb060, size: 0.13, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); sparks.frustumCulled = false; tiltGroup.add(sparks);
   const spark = (x, y, z, n, s) => { while (n--) { const i = sp.i++ % N, a = Math.random() * 6.283, v = s * Math.random(); sp.p.set([x, y, z], i * 3); sp.v.set([Math.cos(a) * v, 0.6 + Math.random() * s, Math.sin(a) * v], i * 3); sp.life[i] = 0.4 + Math.random() * 0.6; } };
 
-  let group = null, board = null, wicks = [], hearth = null, size = [1, 1], shake = 0, dpr = Math.min(P.dprMax, window.devicePixelRatio || 1), slow = [], inset = L.insets.play; const q = new THREE.Quaternion(), ax = new THREE.Vector3(), last = { x: 0, y: 0 };
+  const full = Math.min(P.dprMax, window.devicePixelRatio || 1), low = Math.min(full, BUDGETS.phone.dpr), STAGES = [{ dpr: full, shadows: true }, { dpr: low, shadows: true }, { dpr: low, shadows: false }], pace = createPace(STAGES.length, P);
+  let group = null, board = null, wicks = [], hearth = null, size = [1, 1], shake = 0, dpr = full, stage = 0, inset = L.insets.play; const q = new THREE.Quaternion(), ax = new THREE.Vector3(), last = { x: 0, y: 0 };
   const X = (x) => x - board.cols / 2, Z = (y) => y - board.rows / 2;
 
   function setBoard(b) {
-    if (group) { for (const w of [...wicks, hearth]) disposeFlame(w.flame); tiltGroup.remove(group); group.traverse((m) => { if (m.isInstancedMesh) m.dispose(); if (m.geometry && m.geometry !== box && !m.userData.shared) m.geometry.dispose?.(); }); }
+    const old = group ? [...wicks, hearth].map((w) => w.flame) : []; // freed after the new ones exist, so their shaders are kept
+    if (group) { tiltGroup.remove(group); group.traverse((m) => { if (m.isInstancedMesh) m.dispose(); if (m.geometry && m.geometry !== box && !m.userData.shared) m.geometry.dispose?.(); }); }
     board = b; group = new THREE.Group(); const add = (m, x, y, z, shadow) => { m.position.set(x, y, z); if (shadow) { m.castShadow = shadow > 1; m.receiveShadow = true; } group.add(m); return m; };
     const s = new THREE.Shape(); s.moveTo(X(0), Z(0)); s.lineTo(X(b.cols), Z(0)); s.lineTo(X(b.cols), Z(b.rows)); s.lineTo(X(0), Z(b.rows)); s.closePath();
     for (const p of b.wells) { const h = new THREE.Path(); h.absarc(X(p.x), Z(p.y), CFG.well.r, 0, Math.PI * 2, true); s.holes.push(h); }
@@ -55,11 +58,12 @@ export function createView(canvas) {
       const disc = add(new THREE.Mesh(new THREE.CircleGeometry(r * 0.72, 28), new THREE.MeshStandardMaterial({ color: L.wickOff, emissive: L.wickOn, emissiveIntensity: 0, roughness: 0.5 })), X(p.x), 0.008, Z(p.y), 1); disc.rotation.x = -Math.PI / 2;
       const ring = add(new THREE.Mesh(new THREE.RingGeometry(r * 0.78, r, 32), mat.copper), X(p.x), 0.01, Z(p.y)); ring.rotation.x = -Math.PI / 2;
       const glow = add(new THREE.Mesh(new THREE.PlaneGeometry(r * 7, r * 7), glowMat()), X(p.x), 0.03, Z(p.y)); glow.rotation.x = -Math.PI / 2;
-      const fl = flame(kind, { seed: p.x * 3 + p.y, light: false, holder: false }); fl.position.set(X(p.x), 0.06, Z(p.y)); setFlameState(fl, { on: 0, warn: 0 }, { snap: true }); fl.visible = false; group.add(fl);
+      const fl = flame(kind, { seed: p.x * 3 + p.y, light: false, holder: false }); fl.position.set(X(p.x), 0.06, Z(p.y)); setFlameState(fl, { on: 0, warn: 0 }, { snap: true }); group.add(fl);
       return { disc, glow, flame: fl, k: 0 };
     };
     wicks = b.wicks.map((p) => spot(p, 0.25, 'torch')); hearth = spot(b.hearth, 0.36, 'brazier');
-    tiltGroup.add(group); last.x = b.start.x; last.y = b.start.y; ball.quaternion.identity(); fit();
+    tiltGroup.add(group); old.forEach(disposeFlame); renderer.compile(scene, camera); for (const w of [...wicks, hearth]) w.flame.visible = false; // compiled now, not on the first lit wick
+    last.x = b.start.x; last.y = b.start.y; ball.quaternion.identity(); fit();
   }
   function fit() {
     if (!board) return; const [w, h] = size; camera.aspect = w / h; const p = L.pitch * rad, v = new THREE.Vector3(), hx = board.cols / 2 + 0.45, hz = board.rows / 2 + 0.45, top = 1 - 2 * inset[0] / h, bot = -1 + 2 * inset[1] / h;
@@ -72,10 +76,9 @@ export function createView(canvas) {
   }
   return {
     renderer, setBoard, spark: (x, y, n = 12, s = 1.6) => spark(X(x), 0.2, Z(y), n, s), shake: (v) => { shake = Math.max(shake, v); },
-    /** Feed each frame's length (ms): steps the resolution down, then drops the ember's shadows, if frames run long. */
+    /** Feed each frame's length (ms); src/pace.js answers with a quality stage. */
     pace(ms) {
-      if (ms > 100 || slow.push(ms) < P.sample) return; const mid = slow.sort((a, b) => a - b)[slow.length >> 1], floor = Math.min(dpr, BUDGETS.phone.dpr); slow = [];
-      if (mid < P.slowMs) return; if (dpr > floor) { dpr = Math.max(floor, dpr - P.dprStep); renderer.setPixelRatio(dpr); renderer.setSize(...size, false); } else light.castShadow = false;
+      const n = pace(ms); if (n === stage) return; stage = n; const st = STAGES[n]; dpr = st.dpr; light.castShadow = st.shadows; renderer.setPixelRatio(dpr); renderer.setSize(...size, false);
     },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, dpr, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures }),
     frameFor(k) { inset = L.insets[k]; fit(); },

@@ -23,9 +23,9 @@ npm run play         # optional: headless play-through with screenshots (needs a
 - `vendor/3d_engine/`: 3D_engine 0.50.0, never edited here; the game loads its `flame`, `motes` and `budget`
 
 ## Deployed
-- Live: (link)
+- Live: J's homepage picks the day up after the nightly refresh
 - Day snapshot: `2026-12-21 - Emberwell` (frozen; never edited)
-- Living version: `live/Emberwell.html` (updated by every later change)
+- Living version: `live/Emberwell.html` (created by the first change after the sprint day)
 
 ## Ship a sprint day
 Set `project` in `sprint.config.json`, then freeze the day's page:

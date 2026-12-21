@@ -5,16 +5,17 @@ import { newRun, advance, total } from './physics.js';
 import { createView } from './scene.js';
 import { createInput } from './input.js';
 import { createAudio } from './audio.js';
+import { readSaved } from './saved.js';
 
 const $ = (id) => document.getElementById(id), KEY = 'emberwell_v1', fmt = (s) => (s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}` : s.toFixed(1));
-const save = Object.assign({ done: 0, best: {}, sound: true, sense: 1, names: [...CFG.family.names], count: 2 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const save = readSaved((() => { try { return localStorage.getItem(KEY); } catch { return null; } })());
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode: play on without saving */ } };
 const canvas = $('c'), view = createView(canvas), input = createInput(canvas), sound = createAudio();
 const G = { screen: 'title', index: 0, run: null, family: null, tilt: { x: 0, y: 0 }, wait: 0 };
 input.sense = save.sense; sound.on = save.sound;
 
 const specOf = (i) => CFG.boards[i] || { ...CFG.endless, name: `${CFG.endless.name} ${i - CFG.boards.length + 1}`, seed: CFG.endless.seed + i };
-function load(i) { G.index = i; G.run = newRun(makeBoard(specOf(i))); view.setBoard(G.run.board); }
+function load(i) { G.index = i; G.wait = 0; G.run = newRun(makeBoard(specOf(i))); view.setBoard(G.run.board); }
 
 /** Build a screen from data: [tag, text, { class, id, on, ...}] or a ready element. */
 function show(name, items) {
@@ -33,8 +34,9 @@ function title() {
 }
 async function toggleTilt() {
   sound.start(); if (input.mode === 'tilt') { input.useDrag(); note = 'Drag anywhere on the board to tip it.'; } else { $('note').textContent = 'Checking the sensors…'; note = await input.useTilt() ? 'Tilt is on. Hold the phone how you like, and that becomes level.' : 'This view gives no motion readings. Drag works here; for tilt, open the page in your phone’s browser and allow motion.'; }
-  if (G.screen === 'title') title();
+  if (G.screen === 'title') title(); else tiltHud();
 }
+function tiltHud() { const on = input.mode === 'tilt'; $('level').hidden = !on; $('hint').textContent = on ? '' : 'Drag to tip'; }
 const how = () => show('how', [['h2', 'How to play'], ['p', 'Tip the board and the ember rolls downhill. With tilt on, move the phone. Otherwise drag from anywhere: the further you drag, the steeper the board.'], ['p', 'Every wick you light is also a safe spot. Fall in a well and you restart from the last one, with 3 seconds added.'], ['p', 'The hearth glows when every wick is lit. Roll in to finish.'], go('Got it', title)]);
 function boards() { show('boards', [['h2', 'All boards'], ['p', 'Best times are kept on this phone.', { className: 'soft' }], ['div', Array.from({ length: Math.max(CFG.boards.length, save.done + 1) }, (_, i) => ['button', save.best[i] ? `${i + 1} · ${fmt(save.best[i])}` : `${i + 1}`, { on: () => solo(i), disabled: i > save.done, title: specOf(i).name }]), { className: 'picks' }], btn('Back', title)]); }
 function settings(back) {
@@ -42,7 +44,7 @@ function settings(back) {
   show('settings', [['h2', 'Settings'], ['div', [['label', [['span', 'Tilt sensitivity'], range]], ['div', [['span', 'Sound'], btn(save.sound ? 'On' : 'Off', () => { sound.on = save.sound = !save.sound; store(); settings(back); })], { className: 'r' }]], { className: 'list' }], go('Done', back)]);
 }
 
-function begin() { view.frameFor('play'); sound.start(); input.zero(); input.level(); show('play'); $('name').textContent = G.family ? G.family.players[G.family.turn].name : G.run.board.name; $('hint').textContent = input.mode === 'tilt' ? '' : 'Drag to tip'; $('level').hidden = input.mode !== 'tilt'; status(); }
+function begin() { view.frameFor('play'); sound.start(); input.zero(); input.level(); show('play'); $('name').textContent = G.family ? G.family.players[G.family.turn].name : G.run.board.name; tiltHud(); status(); }
 function solo(i) { G.family = null; load(i); begin(); }
 function status() { const n = G.run.lit.filter(Boolean).length, w = G.run.lit.length; $('sub').textContent = n === w ? 'The hearth is open' : `${n} of ${w} wicks lit`; }
 
@@ -63,7 +65,8 @@ function finish() {
   const i = G.index, old = save.best[i], best = !old || t < old; if (best) save.best[i] = t; save.done = Math.max(save.done, i + 1); store();
   show('done', [['h2', fmt(t)], ['p', `${G.run.board.name} is lit${extra}. ${best ? 'That’s your best time.' : `Your best is ${fmt(old)}.`}`], go('Next board', () => solo(i + 1)), row(btn('Play again', () => solo(i)), btn('Home', title))]);
 }
-function pause() { if (G.screen !== 'play') return; sound.roll(0); show('paused', [['h2', 'Paused'], go('Keep rolling', () => { input.zero(); input.level(); show('play'); }), G.family ? null : btn('Restart board', () => solo(G.index)), row(btn('Settings', () => settings(() => { show('play'); pause(); })), btn('Home', title))]); }
+// A won board can't be paused: it finishes by itself a second later.
+function pause() { if (G.screen !== 'play' || G.run.state === 'won') return; sound.roll(0); show('paused', [['h2', 'Paused'], go('Keep rolling', () => { sound.start(); input.zero(); input.level(); show('play'); }), G.family ? null : btn('Restart board', () => solo(G.index)), row(btn('Settings', () => settings(() => { show('play'); pause(); })), btn('Home', title))]); }
 $('pause').onclick = pause; $('level').onclick = () => { input.level(); $('hint').textContent = 'Level set'; }; document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 const on = {

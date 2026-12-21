@@ -18,5 +18,8 @@ for (let n = 0; n < 2600 && s.screen === 'play'; n++) {
 }
 await pg.mouse.up(); console.log('board 1:', JSON.stringify(s)); await step(5); await pg.screenshot({ path: `${out}/3_done.png` });
 await pg.evaluate(() => { window.__game.solo(5); window.__game.G.run.lit.fill(true, 0, 3); }); await step(60); console.log('board 6 cost:', JSON.stringify(await pg.evaluate(() => window.__game.view.stats()))); await pg.screenshot({ path: `${out}/4_board6.png` });
+// a win, then pause and a hidden page inside the win delay: it must finish that board and never the next one
+const late = await pg.evaluate(() => { const g = window.__game, d = g.G; g.solo(0); d.run.lit.fill(true); d.run.x = d.run.board.hearth.x; d.run.y = d.run.board.hearth.y; g.frame(window.__ms += 16.7); document.getElementById('pause').click(); const held = d.screen; g.solo(1); for (let i = 0; i < 90; i++) g.frame(window.__ms += 16.7); return { held, screen: d.screen, state: d.run.state }; });
+console.log('pause during a win:', JSON.stringify(late)); if (late.held !== 'play' || late.screen !== 'play') errs.push('a win leaked into the next board');
 await pg.click('#pause'); await pg.click('text=Home'); await pg.click('text=Family night'); await pg.click('text=More players'); await step(2); await pg.screenshot({ path: `${out}/5_family.png` }); await pg.click('text=Start'); await step(2); console.log('handoff:', await pg.textContent('h2'));
 console.log('errors:', errs.length ? errs : 'none'); await br.close(); if (errs.length || s.screen !== 'done') process.exit(1);

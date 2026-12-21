@@ -20,7 +20,8 @@ export const CFG = {
   endless: { name: 'Beyond', cols: 7, rows: 12, loops: 7, wells: 18, wicks: 6, seed: 1000 },
   family: { min: 2, max: 6, boards: [0, 1, 2], names: ['Player 1', 'Player 2', 'Player 3', 'Player 4', 'Player 5', 'Player 6'] },
   perf: { // start sharp; step down only if this phone can't keep up. The floor is 3d_engine's phone budget (BUDGETS.phone.dpr)
-    dprMax: 2, dprStep: 0.25, slowMs: 21, sample: 60, idleFps: 30, settle: 1.2, // settle: seconds a still screen keeps drawing
+    dprMax: 2, slowMs: 21, sample: 60, gain: 0.85, // gain: the cheap stage must cut frame time to this share, or it isn't worth it
+     idleFps: 30, settle: 1.2, // settle: seconds a still screen keeps drawing
   },
   look: {
     bg: 0x0b1518, table: 0x24474c, floor: 0x7fa0a6, wall: 0x9db8ba, wallTop: 0xd6e4df, frame: 0xa9552f, well: 0x020405, copper: 0xe88a52,
