@@ -1,0 +1,11 @@
+{
+  "name": "labyrinth",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Emberwell: a 3D tilt labyrinth for the phone.",
+  "type": "module",
+  "scripts": { "test": "node --test", "build": "node scripts/build.mjs", "play": "node tests/play.mjs /tmp" },
+  "dependencies": { "three": "0.160.0" },
+  "devDependencies": { "esbuild": "0.25.0" },
+  "3d_engine": { "kits": [] }
+}

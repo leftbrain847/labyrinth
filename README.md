@@ -1,21 +1,31 @@
-# PROJECT_NAME
+# Emberwell
 
-One line: what this does and who it's for.
+A 3D tilt labyrinth for the phone. Tip the board to roll a glowing ember, light every wick, stay out of the wells and reach the hearth. Eight boards, endless seeded ones after that, and a pass-the-phone family mode.
+
+Controls: phone tilt (in a browser that allows motion), drag anywhere, or the arrow keys. The Claude app gives pages no motion readings, so drag is the control there.
 
 ## Run
 ```
-# exact commands from a clean clone
+npm install
+npm run build        # dist/index.html: one self-contained page, open it in any browser
 ```
 
 ## Test
 ```
-# exact test command (CI runs the same thing)
+npm test             # what CI runs: boards solvable, a bot wins all eight by tilting, physics, tilt maths, build, engine copy
+npm run play         # optional: headless play-through with screenshots (needs a global Playwright)
 ```
+
+## Code
+- `src/config.js`: every tunable number (tilt, physics, boards, look, performance)
+- `src/maze.js`, `src/physics.js`, `src/tilt_math.js`: pure, no browser needed
+- `src/scene.js`, `src/input.js`, `src/audio.js`, `src/main.js`: drawing, controls, generated sound, screens
+- `vendor/3d_engine/`: 3D_engine 0.50.0, never edited here; the game loads its `flame`, `motes` and `budget`
 
 ## Deployed
 - Live: (link)
-- Day snapshot: `YYYY-MM-DD - Project` (frozen; never edited)
-- Living version: `live/Project.html` (updated by every later change)
+- Day snapshot: `2026-12-21 - Emberwell` (frozen; never edited)
+- Living version: `live/Emberwell.html` (updated by every later change)
 
 ## Ship a sprint day
 Set `project` in `sprint.config.json`, then freeze the day's page:
